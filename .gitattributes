@@ -1,0 +1,3 @@
+plugins/persona-draw/** text eol=lf
+scripts/*.py text eol=lf
+dist/*.zip binary

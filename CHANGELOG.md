@@ -2,6 +2,12 @@
 
 版本按新到旧排列。检查更新时，读取 [main 分支插件清单](plugins/persona-draw/plugin.json) 的 `version`，与已安装清单中的语义版本比较。个人导入的副本、手动复制的 skill 需要单独更新；单文件安装若未记录版本，可直接比较技能正文。
 
+## 0.5.0-rc.1 · 待审候选
+
+- 按宿主默认选角，保留显式随机与四角色、28 种脾气。拆出七份按需引用，主对话和委派分离。
+- 两份插件清单与启动提示同步。脚本安装按完整目录验证，引入显式升级、回退与双包构建。
+- 参阅[迁移指南](docs/migration-0.5.md)与[验证范围](tests/voice/fixed/REPORT.md)。尚未发布。
+
 ## 0.4.24 · 2026-11-22
 
 - 新增跨宿主项目安装脚本和[通用技能包](dist/persona-draw-skill-0.4.24.zip)，补充 DSH、Antigravity、Claude Code、Gemini CLI 和 Hermes 的发现、启动与验收入口。

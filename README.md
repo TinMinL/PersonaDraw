@@ -14,7 +14,7 @@
 
 ## 其他智能体安装
 
-使用 Python 3.10+，在当前分支仓库根目录执行。下例中的路径替换成目标项目，不能是用户主目录。建议先用临时项目验证。仅复制整个[技能目录](plugins/persona-draw/skills/persona-draw)也可，单独复制 SKILL.md 会丢失角色、选项和形象说明。
+使用 Python 3.10+，在当前分支仓库根目录执行。Linux/macOS 可用 python3，Windows 可用 py -3。下例中的路径替换成目标项目，不能是用户主目录。建议先用临时项目验证。仅复制整个[技能目录](plugins/persona-draw/skills/persona-draw)也可，单独复制 SKILL.md 会丢失角色、选项和形象说明。
 
 ```sh
 python scripts/install_skill.py codex "/path/to/project" --dry-run
@@ -31,7 +31,7 @@ python scripts/install_skill.py codex "/path/to/project"
 | ChatGPT 私人插件 | 从候选插件包导入独立副本 | 需具备导入能力，单测引用读取和普通开场 |
 | Hermes 及其他宿主 | 将通用包中的完整 persona-draw 目录放入宿主支持的技能路径 | 只支持单文件时仅有入口能力 |
 
-前四个脚本参数使用 `.agents/skills/persona-draw`。相同安装可重复运行。若提示路径遮蔽、链接或本地差异，请保留原件并先比对。[升级、回退及旧偏好处理](docs/migration-0.5.md)列有验证步骤。
+前四个脚本参数使用 `.agents/skills/persona-draw`。相同安装可重复运行。项目的 `.persona-draw/` 保存互斥锁与备份，建议加入目标项目的 `.gitignore` 或 `.git/info/exclude`，安装器不会代改。若提示路径遮蔽、链接或本地差异，请保留原件并先比对。[升级、回退及旧偏好处理](docs/migration-0.5.md)列有验证步骤。
 
 ## 验证与构建
 

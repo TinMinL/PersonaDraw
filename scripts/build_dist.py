@@ -77,10 +77,15 @@ def main():
     if result != dict(packages()):
         raise ValueError("Non-reproducible archives")
     if not args.check:
-        args.output.mkdir(parents=True, exist_ok=True)
+        output = args.output.expanduser().absolute()
+        if ".." in output.parts:
+            raise ValueError("Use an output path without '..'")
+        check_path(output, stop_at=output)
+        output.mkdir(parents=True, exist_ok=True)
+        output = output.resolve(strict=True)
         for name, data in result.items():
-            path = args.output / name
-            check_path(path.absolute())
+            path = output / name
+            check_path(path, stop_at=output)
             if not path.exists():
                 with path.open("xb") as out:
                     out.write(data)

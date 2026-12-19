@@ -1,10 +1,11 @@
 """Shared inventory for project installs and both portable archives (Python 3.10+)."""
 from pathlib import Path
 import hashlib
+import json
 import stat
 import posixpath
 import re
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "persona-draw"
@@ -20,9 +21,16 @@ MANIFESTS = ("plugin.json", ".codex-plugin/plugin.json")
 V024 = {"SKILL.md": "266b11e6736e68fb9f7199b2a779d148ef48d804c8faa4491df603585e884509"}
 
 
-def check_path(path):
-    """Check ancestors too, before resolving anything (including broken Windows junctions)."""
-    for p in (*reversed(path.parents), path):
+def check_path(path, *, stop_at=None):
+    """Reject links and Windows reparse points, including the boundary itself."""
+    parts = []
+    for p in (path, *path.parents):
+        parts.append(p)
+        if p == stop_at:
+            break
+    if stop_at is not None and parts[-1] != stop_at:
+        raise ValueError(f"Outside expected root: {path}")
+    for p in reversed(parts):
         try:
             info = p.lstat()
         except FileNotFoundError:
@@ -60,6 +68,17 @@ def hashes(files):
     return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 
 
+def validate_entry(data):
+    """Accept the project's two-line YAML subset with a JSON-quoted description."""
+    lines = data.decode("utf-8").splitlines()
+    if (len(lines) < 4 or lines[:2] != ["---", f"name: {NAME}"] or
+            not lines[2].startswith("description: ") or lines[3] != "---"):
+        raise ValueError("Invalid SKILL.md header or name")
+    description = json.loads(lines[2].removeprefix("description: "))
+    if not isinstance(description, str) or not description.strip() or "暗抽" in description:
+        raise ValueError("Missing or obsolete SKILL.md description")
+
+
 def runtime():
     files = read_tree(SOURCE)
     difference = set(files).symmetric_difference(RUNTIME)
@@ -68,6 +87,7 @@ def runtime():
     for name, data in files.items():
         if not data.decode("utf-8").strip() or b"\r" in data:
             raise ValueError(f"Expected nonempty LF text: {name}")
+    validate_entry(files["SKILL.md"])
     validate_links(files)
     return files
 
@@ -87,8 +107,8 @@ def validate_links(files):
                 url = urlsplit(raw)
                 if url.scheme == "https" and url.hostname:
                     continue
-                path = unquote(url.path, errors="strict")
-                if (url.scheme or url.netloc or path.startswith("/") or
+                path = url.path
+                if (url.scheme or url.netloc or "?" in raw or path.startswith("/") or
                         any(c in path for c in "\\:%<>\x00") or ".." in path.split("/")):
                     raise ValueError(f"Unsafe link in {name}: {raw}")
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(name), path)) if path else name

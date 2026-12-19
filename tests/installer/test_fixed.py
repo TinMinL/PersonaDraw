@@ -46,6 +46,47 @@ class ProjectTests(unittest.TestCase):
                 path = self.project / ".claude/skills/persona-draw" if host == "claude" else self.target
                 self.assertEqual(pf.read_tree(path), pf.runtime())
 
+    def test_linked_parent_is_allowed_but_project_leaf_is_not(self):
+        real = self.project / "real"
+        nested = real / "nested"
+        nested.mkdir(parents=True)
+        alias = self.project / "linked"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        self.project = alias
+        self.cli(expect=1)
+        self.project = alias / "nested"
+        self.cli()
+        self.assertEqual(pf.read_tree(nested / ".agents/skills/persona-draw"), pf.runtime())
+
+    def test_build_output_parent_vs_leaf(self):
+        real = self.project / "real"
+        real.mkdir()
+        alias = self.project / "linked"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        command = [sys.executable, str(ROOT / "scripts/build_dist.py"), "--output"]
+        self.assertNotEqual(subprocess.run([*command, str(alias)], capture_output=True).returncode, 0)
+        output = subprocess.run([*command, str(alias / "out")], capture_output=True)
+        self.assertEqual(output.returncode, 0, output.stderr)
+        self.assertEqual(len(list((real / "out").glob("*.zip"))), 2)
+
+    def test_restored_with_leftover_backup(self):
+        self.seed()
+        self.backup.mkdir(parents=True)
+        (self.backup / "SKILL.md").write_bytes(self.old)
+        for mode in ("--upgrade", "--rollback"):
+            with self.subTest(mode=mode):
+                result = self.cli(mode, expect=1)
+                self.assertIn(b"move", result.stderr)
+                self.assertNotIn(b"use --rollback", result.stderr)
+                self.assertEqual(pf.hashes(pf.read_tree(self.target)), pf.V024)
+                self.assertEqual(pf.hashes(pf.read_tree(self.backup)), pf.V024)
+
     def test_dry_run_never_writes(self):
         self.cli("--dry-run")
         self.assertEqual(list(self.project.iterdir()), [])
@@ -174,6 +215,22 @@ class PackageTests(unittest.TestCase):
             (root / "SKILL.md").write_bytes(b"only")
             with patch.object(pf, "SOURCE", root), self.assertRaises(ValueError):
                 dict(build_dist.packages())
+
+    def test_invalid_skill_metadata_blocks_packages(self):
+        for field, value in (("name", "wrong-name"), ("description", '"默认暗抽"'),
+                             ("description", '""'), ("description", '"默认\\u6697抽"')):
+            with self.subTest(field=field, value=value):
+                files = pf.runtime()
+                lines = files["SKILL.md"].decode().splitlines()
+                lines[1 if field == "name" else 2] = f"{field}: {value}"
+                files["SKILL.md"] = "\n".join(lines).encode()
+                with patch.object(pf, "read_tree", return_value=files), self.assertRaises(ValueError):
+                    dict(build_dist.packages())
+
+    def test_literal_resource_paths(self):
+        for path in ("references%2Fpersonas%2Fcat.md", "references/personas/cat.md?foo=1"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                pf.validate_links({**pf.runtime(), "SKILL.md": f"[x]({path})".encode()})
 
     def test_link_closure(self):
         for link in ("[bad](missing.md)", "![bad](../docs/a.md)", "[bad](%2e%2e/tests/a.md)",

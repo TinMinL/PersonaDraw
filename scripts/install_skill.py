@@ -22,10 +22,15 @@ def project_lock(state):
             import msvcrt
             stream.seek(0)
             msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
             fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
+            yield
 
 
 def layout(host, project):
@@ -33,12 +38,13 @@ def layout(host, project):
     if ".." in project.parts:
         raise ValueError("Use a project path without '..'")
     project = project.absolute()
-    check_path(project)
+    check_path(project, stop_at=project)
+    project = project.resolve(strict=True)
     if not project.is_dir():
         raise ValueError(f"Expected an existing project: {project}")
     if host == "dsh":
         project = next((p for p in (project, *project.parents) if (p / ".git").exists()), project)
-    if project == Path.home() or project == Path(project.anchor):
+    if project == Path.home().resolve() or project == Path(project.anchor):
         raise ValueError("Choose a project, not a home or filesystem root")
     target = project / (".claude" if host == "claude" else ".agents") / "skills" / NAME
     state = project / ".persona-draw" / target.parents[1].name.lstrip(".")
@@ -46,12 +52,12 @@ def layout(host, project):
 
 
 def check_candidates(project, target):
-    check_path(target)
+    check_path(target, stop_at=project)
     primary = target.parents[1].name
     for directory in (primary, ".dsh", ".agent", ".gemini"):
         base = project / directory / "skills"
         for candidate in (base / NAME, base / f"{NAME}.md"):
-            check_path(candidate)
+            check_path(candidate, stop_at=project)
             if candidate != target and candidate.exists():
                 raise ValueError(f"Existing project candidate: {candidate}")
 
@@ -88,7 +94,7 @@ def switch(staged, target, expected, previous, backup):
 def install(host, project, *, upgrade=False, rollback=False, dry_run=False):
     project, target, state = layout(host, project)
     check_candidates(project, target)
-    check_path(state)
+    check_path(state, stop_at=project)
     files = runtime()
     expected = hashes(files)
     if dry_run:
@@ -106,6 +112,9 @@ def decide(target, state, files, expected, upgrade, rollback, dry_run):
     if old and old not in (expected, V024):
         changed = sorted(k for k in old.keys() | expected.keys() if old.get(k) != expected.get(k))
         raise ValueError(f"Customized or incomplete skill at {target}. Differing paths: {changed}")
+    if old == V024 and os.path.lexists(backup):
+        raise ValueError(f"Target is already 0.4.24. Inspect and move the extra backup "
+                         f"{backup} outside the project before upgrading.")
     if rollback:
         if old == V024:
             return f"Already restored: {target}"
